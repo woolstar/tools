@@ -2,11 +2,14 @@
 
   use 5.024 ;
 
-  use vars qw($x $n $i) ;
+  use vars qw($x $n $i $build) ;
+  use Cwd ;
 
   # -x rebuild all
   # -n show commands
   # -i incremental (ignore cmakefile changes)
+
+  my $croot ;
 
 
 ##
@@ -27,6 +30,7 @@ sub load_file
 
 sub locate_root
 {
+  chdir( '..' ) unless -f "CMakeLists.txt" ;  # allow one level of leafs
   while ( 1 )
   {
     die "no cmake" unless -f "CMakeLists.txt" ;
@@ -36,22 +40,38 @@ sub locate_root
   }
 }
 
+sub native_build
+{
+    my $fstype = `df --output=fstype $croot | tail -1` ;
+    chomp($fstype) ;
+    if ( '9p' ne $fstype ) {
+      say "native $fstype." ;
+      mkdir ( $build ) ;
+      return ;
+    }
+
+    system( "rm -fr /tmp/.build" ) ;
+    mkdir( "/tmp/.build" ) ;
+    symlink( "/tmp/.build", $build ) ;
+}
+
 sub construct
 {
   return if $i ;  # no rebuild
-  return unless $x or ! -d 'build' ;
+  $croot = getcwd() ;
+  return unless $x or ! -d $build ;
 
+  system( "rm -fr $build" ) ;
   $x= 1 ;
-  system( "rm -fr build" ) ;
-  mkdir( "build" ) ;
+  & native_build ;
 }
 
 sub cmake
 {
-  chdir( 'build' ) ;
+  chdir( $build ) ;
   return if $i ;
 
-  system( "cmake -GNinja .." ) ;
+  system( "cmake -GNinja $croot" ) ;
 }
 
 sub build_target
@@ -68,12 +88,14 @@ sub build_target
 
 {
   & locate_root ;
+  $build //= "_build" ;
+
   & construct ;
   & cmake ;
 
   my ( $target )= @ARGV ;
   $target //= 'all' ;
   build_target( $target ) ;
-  build_target( 'test' ) ;
+  build_target( 'test' ) if -f "CTestTestfile.cmake" ;
 }
 
