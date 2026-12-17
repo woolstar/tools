@@ -1,0 +1,91 @@
+#!/usr/bin/perl -s
+
+  use 5.024 ;
+
+  use vars qw($x $n $i $build) ;
+  use Cwd ;
+
+  # -x rebuild all
+  # -n show commands
+  # -i incremental (ignore cmakefile changes)
+
+  my $croot ;
+
+
+##
+
+sub load_file
+{
+    my($filename, $data) = @_;
+    local($/, *IN);
+    if (open(IN, $filename))
+    {
+        $data = <IN>;
+        close IN;
+    }
+    $data;
+}
+
+##
+
+sub locate_root
+{
+  chdir( '..' ) unless -f "CMakeLists.txt" ;  # allow one level of leafs
+  while ( 1 )
+  {
+    die "no cmake" unless -f "CMakeLists.txt" ;
+    my $cn= load_file( 'CMakeLists.txt' ) ;
+    return if ( $cn =~ /project\s*\(/ ) ;
+    chdir( '..' ) ;
+  }
+}
+
+sub native_build
+{
+    mkdir ( $build ) ;
+}
+
+sub construct
+{
+  return if $i ;  # no rebuild
+  $croot = getcwd() ;
+  return unless $x or ! -d $build ;
+
+  system( "rmdir /s/q $build" ) ;
+  $x= 1 ;
+  & native_build ;
+}
+
+sub cmake
+{
+  chdir( $build ) ;
+  return if $i ;
+
+  system( "cmake -GNinja $croot" ) ;
+}
+
+sub build_target
+{
+  my ( $t ) = @_ ;
+  my $param ;
+
+  $param .= " -j4" unless $i ;
+  $param .= " -n -v" if $n ;
+
+  system( "ninja $param $t" ) ;
+  exit $? if $? ;
+}
+
+{
+  & locate_root ;
+  $build //= "_build" ;
+
+  & construct ;
+  & cmake ;
+
+  my ( $target )= @ARGV ;
+  $target //= 'all' ;
+  build_target( $target ) ;
+  build_target( 'test' ) if -f "CTestTestfile.cmake" ;
+}
+
