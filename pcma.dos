@@ -2,7 +2,7 @@
 
   use 5.024 ;
 
-  use vars qw($x $n $i $build) ;
+  use vars qw($x $c $n $i $build) ;
   use Cwd ;
 
   # -x rebuild all
@@ -61,7 +61,10 @@ sub cmake
   chdir( $build ) ;
   return if $i ;
 
-  system( "cmake -GNinja $croot" ) ;
+  my $args ;
+  $args= " -DCMAKE_BUILD_TYPE=$c" if $c ;
+
+  system( "cmake -S $croot -GNinja $args" ) ;
 }
 
 sub build_target
@@ -69,10 +72,12 @@ sub build_target
   my ( $t ) = @_ ;
   my $param ;
 
-  $param .= " -j4" unless $i ;
-  $param .= " -n -v" if $n ;
+  # $param .= " -j4" unless $i ;
+  # $param .= " -n -v" if $n ;
+  $param .= " --config $c" if $c ;
 
-  system( "ninja $param $t" ) ;
+  # system( "ninja $param $t" ) ;
+  system( "cmake --build . $param" ) ;
   exit $? if $? ;
 }
 
